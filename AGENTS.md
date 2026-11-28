@@ -32,7 +32,8 @@ podman run -it --rm --userns=keep-id:uid=1000,gid=1000 \
 
 That starts the Claude Code TUI for the user. The project is mounted
 read-write; the `claude-python-state-<user>` volume keeps the login and the
-conversation history, the `claude-python-cache-<user>` volume the uv cache. Signing in is interactive and done by the user (see
+conversation history, the `claude-python-cache-<user>` volume the uv cache.
+Signing in is interactive and done by the user (see
 [Authentication](docs/authentication.md)); never ask for account passwords.
 See [Installation](docs/installation.md) and [Usage](docs/usage.md) for
 mounts and other commands.
@@ -57,7 +58,7 @@ claude_run() {
   podman run --rm -i --userns=keep-id:uid=1000,gid=1000 \
     -v "$PWD:/home/claude/projects/$(basename "$PWD")" \
     -v claude-python-state-$(id -un):/home/claude/.claude \
-  -v claude-python-cache-$(id -un):/home/claude/.cache \
+    -v claude-python-cache-$(id -un):/home/claude/.cache \
     "$IMAGE" claude "$@"
 }
 
@@ -79,9 +80,8 @@ claude_run -p "Run the tests and fix failures" --output-format stream-json --ver
 
 This repository is the home of a container image that runs
 [Claude Code](https://code.claude.com) for Python development (OR-Tools
-optimization work). GitHub
-Actions builds and publishes the image to GHCR on every push to `main`, on a
-schedule, and on demand. Read [docs/architecture.md](docs/architecture.md)
+optimization work). GitHub Actions builds and publishes the image to GHCR on
+every push to `main`, on a schedule, and on demand. Read [docs/architecture.md](docs/architecture.md)
 for the layout and the pipeline, and [docs/updating.md](docs/updating.md) for
 versioning.
 
@@ -114,8 +114,8 @@ before committing; it pads tables so they stay aligned in a terminal.
   and project rules and skills must keep working on top of it.
 - **Versions are never hardcoded** in the `Containerfile` or the workflow.
   `scripts/resolve-versions.sh` resolves the current Claude Code, CPython 3.12
-  patch, OR-Tools and yq at CI time; `versions.json` is the pinned record and is updated
-  only by the `update-pins` bot PR.
+  patch, OR-Tools and yq at CI time; `versions.json` is the pinned record and
+  is updated only by the `update-pins` bot PR.
 - **Secrets are host-side only.** Never commit a `.env` file, never print or
   echo tokens. `.env.example` is the template; it is baked into the image at
   `/home/claude/.env.example` for the `env-setup` agent skill.
@@ -138,5 +138,5 @@ Actions or `gh run list` / `gh run watch`), and on failure read the logs
 (`gh run view <id> --log`) before changing anything. The smoke test checks
 that the published image defaults to the Claude Code TUI, reports the
 resolved Claude Code and Python versions, runs the Python tooling, solves a
-CP-SAT model with a freshly installed OR-Tools, and
-carries the methodology, guides and skills.
+CP-SAT model with a freshly installed OR-Tools, and carries the methodology,
+guides and skills.

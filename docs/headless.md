@@ -24,7 +24,7 @@ claude_run() {
   podman run --rm -i --userns=keep-id:uid=1000,gid=1000 \
     -v "$PWD:/home/claude/projects/$(basename "$PWD")" \
     -v claude-python-state-$(id -un):/home/claude/.claude \
-  -v claude-python-cache-$(id -un):/home/claude/.cache \
+    -v claude-python-cache-$(id -un):/home/claude/.cache \
     "$IMAGE" claude "$@"
 }
 

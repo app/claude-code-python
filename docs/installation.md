@@ -51,10 +51,10 @@ The TUI opens inside the container, in your project (mounted read-write at
 `/home/claude/projects/<name>`). On the first run Claude Code walks through
 its setup: theme, [sign-in](authentication.md#subscription-login-recommended),
 trusting the project folder and accepting the autonomous permission mode.
-The answers and the login are kept on the `claude-python-state-<user>` volume (one
-per user), so later runs go straight to the prompt; the
-`claude-python-cache-<user>` volume keeps the uv cache, so dependencies such as
-OR-Tools are downloaded once.
+The answers and the login are kept on the `claude-python-state-<user>`
+volume (one per user), so later runs go straight to the prompt; the
+`claude-python-cache-<user>` volume keeps the uv cache, so dependencies such
+as OR-Tools are downloaded once.
 
 ## The launcher (optional)
 
