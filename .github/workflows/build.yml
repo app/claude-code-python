@@ -1,0 +1,262 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * *"
+
+permissions:
+  contents: write
+  packages: write
+  # GITHUB_TOKEN needs this for the update-pins job to open its pull request
+  # with peter-evans/create-pull-request.
+  pull-requests: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: claude-code-python
+
+jobs:
+  resolve:
+    runs-on: ubuntu-26.04
+    outputs:
+      claude-code: ${{ steps.versions.outputs.claude-code }}
+      ortools: ${{ steps.versions.outputs.ortools }}
+      python: ${{ steps.versions.outputs.python }}
+      yq: ${{ steps.versions.outputs.yq }}
+      date: ${{ steps.versions.outputs.date }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Check documentation examples
+        run: bash scripts/check-docs.sh
+
+      - name: Resolve current versions
+        id: versions
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bash scripts/resolve-versions.sh >> "$GITHUB_OUTPUT"
+          echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: resolve
+    # One native builder per architecture: no QEMU, and the smoke test runs on
+    # the same architecture users run.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-26.04
+            platform: linux/amd64
+            arch: amd64
+          - runner: ubuntu-26.04-arm
+            platform: linux/arm64
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push by digest
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Containerfile
+          platforms: ${{ matrix.platform }}
+          build-args: |
+            CLAUDE_CODE_VERSION=${{ needs.resolve.outputs.claude-code }}
+            PYTHON_VERSION=${{ needs.resolve.outputs.python }}
+            YQ_VERSION=${{ needs.resolve.outputs.yq }}
+          outputs: >-
+            type=image,name=${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}-buildcache:build-${{ matrix.arch }}
+          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}-buildcache:build-${{ matrix.arch }},mode=max
+
+      - name: Smoke test
+        env:
+          REF: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
+          CLAUDE_CODE_VERSION: ${{ needs.resolve.outputs.claude-code }}
+          PYTHON_VERSION: ${{ needs.resolve.outputs.python }}
+        run: bash scripts/smoke-test.sh "$REF"
+
+      - name: Export digest
+        run: |
+          mkdir -p /tmp/digests
+          digest="${{ steps.build.outputs.digest }}"
+          touch "/tmp/digests/${digest#sha256:}"
+
+      - name: Upload digest
+        uses: actions/upload-artifact@v7
+        with:
+          name: digest-${{ matrix.arch }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  merge:
+    needs: [resolve, build]
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Download digests
+        uses: actions/download-artifact@v8
+        with:
+          path: /tmp/digests
+          pattern: digest-*
+          merge-multiple: true
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create the multi-arch manifests
+        working-directory: /tmp/digests
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}
+          CLAUDE_CODE: ${{ needs.resolve.outputs.claude-code }}
+          PYTHON: ${{ needs.resolve.outputs.python }}
+          DATE: ${{ needs.resolve.outputs.date }}
+        run: |
+          set -euo pipefail
+          refs=()
+          for file in *; do
+            refs+=("${IMAGE}@sha256:${file}")
+          done
+          if ((${#refs[@]} < 2)); then
+            echo "Expected two architecture digests, found ${#refs[@]}." >&2
+            exit 1
+          fi
+          docker buildx imagetools create \
+            --tag "${IMAGE}:latest" \
+            --tag "${IMAGE}:cc-${CLAUDE_CODE}-py${PYTHON}" \
+            --tag "${IMAGE}:${DATE}" \
+            "${refs[@]}"
+          docker buildx imagetools inspect "${IMAGE}:latest"
+
+  update-pins:
+    needs: [resolve, merge]
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Compare with versions.json
+        id: diff
+        env:
+          CLAUDE_CODE: ${{ needs.resolve.outputs.claude-code }}
+          ORTOOLS: ${{ needs.resolve.outputs.ortools }}
+          PYTHON: ${{ needs.resolve.outputs.python }}
+          YQ: ${{ needs.resolve.outputs.yq }}
+        run: |
+          set -euo pipefail
+          CURRENT="$(jq -cS . versions.json)"
+          NEW="$(jq -cnS \
+            --arg cc "$CLAUDE_CODE" \
+            --arg ot "$ORTOOLS" \
+            --arg py "$PYTHON" \
+            --arg yq "$YQ" \
+            '{"claude-code": $cc, ortools: $ot, python: $py, yq: $yq}')"
+          if [[ "$CURRENT" == "$NEW" ]]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Write updated versions.json
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          CLAUDE_CODE: ${{ needs.resolve.outputs.claude-code }}
+          ORTOOLS: ${{ needs.resolve.outputs.ortools }}
+          PYTHON: ${{ needs.resolve.outputs.python }}
+          YQ: ${{ needs.resolve.outputs.yq }}
+        run: |
+          jq -cnS \
+            --arg cc "$CLAUDE_CODE" \
+            --arg ot "$ORTOOLS" \
+            --arg py "$PYTHON" \
+            --arg yq "$YQ" \
+            '{"claude-code": $cc, ortools: $ot, python: $py, yq: $yq}' > versions.json
+
+      - name: Create pull request with updated pins
+        if: steps.diff.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@v8
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          branch: chore/update-pinned-versions
+          base: main
+          title: "chore: update pinned versions to Claude Code ${{ needs.resolve.outputs.claude-code }}, Python ${{ needs.resolve.outputs.python }}, OR-Tools ${{ needs.resolve.outputs.ortools }}"
+          commit-message: "chore: update pinned versions"
+          body: |
+            The build workflow resolved newer upstream versions than the pins
+            recorded in `versions.json`. Merging this pull request rebuilds and
+            republishes the image with the new versions.
+
+            - Claude Code: `${{ needs.resolve.outputs.claude-code }}`
+            - Python: `${{ needs.resolve.outputs.python }}` (project target, wheel-checked)
+            - OR-Tools: `${{ needs.resolve.outputs.ortools }}`
+            - yq: `${{ needs.resolve.outputs.yq }}`
+
+  status:
+    # Publishes the last-build badge JSON. It runs even when the build fails,
+    # so the badge turns red instead of showing a stale green.
+    needs: [resolve, build, merge]
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Compose the status badge
+        env:
+          MERGE_RESULT: ${{ needs.merge.result }}
+          CLAUDE_CODE: ${{ needs.resolve.outputs.claude-code }}
+          PYTHON: ${{ needs.resolve.outputs.python }}
+        run: |
+          set -euo pipefail
+          now="$(date -u '+%Y-%m-%d %H:%M') UTC"
+          if [[ "$MERGE_RESULT" == "success" ]]; then
+            color=green
+            message="${now} · cc ${CLAUDE_CODE:-?} / py ${PYTHON:-?}"
+          else
+            color=red
+            message="${now} · failed"
+          fi
+          jq -n \
+            --arg message "$message" \
+            --arg color "$color" \
+            '{schemaVersion: 1, label: "build", message: $message, color: $color, cacheSeconds: 300}' \
+            > status.json
+          cat status.json
+
+      - name: Publish the status branch
+        # The branch holds a single commit with status.json; the checkout
+        # credentials cover the push, so no token is written into the URL.
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan status
+          git read-tree --empty
+          git add status.json
+          git commit --allow-empty -q -m "chore: update the build status badge"
+          git push --force origin status
