@@ -54,6 +54,13 @@ write to them. The Claude Code, Python and yq versions are build args supplied
 by the workflow; they are never hardcoded and are recorded as image labels
 (`org.claude-code-python.*`).
 
+The layers are ordered by ascending update frequency: the Python base and the
+Debian toolchain first, the build-day Python tooling and the occasional `yq`
+bump in the middle, the Claude Code layer (which moves on almost every build)
+last, and the version labels at the very end. CI builds with a registry layer
+cache, and an invalidated layer rebuilds everything after it, so this keeps a
+version bump from rebuilding the layers above it.
+
 Two volumes back the home directory at runtime:
 
 - `/home/claude/.claude` (`CLAUDE_CONFIG_DIR`) — the state volume
