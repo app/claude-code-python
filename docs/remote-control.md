@@ -23,7 +23,7 @@ Start the container in Remote Control mode from the project directory and
 keep it running (Docker: `--user "$(id -u):$(id -g)"` instead of `--userns`):
 
 ```bash
-podman run -it --rm --name "claude-rc-$$" --userns=keep-id:uid=1000,gid=1000 \
+podman run -it --rm --pull=always --name "claude-rc-$$" --userns=keep-id:uid=1000,gid=1000 \
   -v "$PWD:/home/claude/projects/$(basename "$PWD")" \
   -v claude-python-state-$(id -un):/home/claude/.claude \
   -v claude-python-cache-$(id -un):/home/claude/.cache \

@@ -15,8 +15,9 @@ Common errors and fixes.
 - Claude Code starts at `/home/claude/projects` instead of your project:
   expected when several projects are mounted (or none). Add
   `--workdir /home/claude/projects/<name>` to the run command.
-- The local image is stale: `podman run` and `docker run` reuse a local
-  image without re-pulling it. Run
+- The local image is stale: the documented run commands carry `--pull=always`
+  and refresh from the registry on every run. A custom command without the
+  flag reuses the local image — add `--pull=always` to it, or run
   `podman pull ghcr.io/app/claude-code-python:latest` and start again.
 
 ## Login problems

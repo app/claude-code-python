@@ -45,7 +45,7 @@ CP-SAT uses all visible cores by default and keeps a search tree in memory.
 Give the container room (run from the project directory):
 
 ```bash
-podman run -it --rm --userns=keep-id:uid=1000,gid=1000 \
+podman run -it --rm --pull=always --userns=keep-id:uid=1000,gid=1000 \
   --cpus 4 --memory 8g \
   --name "claude-$$" \
   -v "$PWD:/home/claude/projects/$(basename "$PWD")" \

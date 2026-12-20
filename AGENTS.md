@@ -21,7 +21,7 @@ replace `--userns=keep-id:uid=1000,gid=1000` with
 `--user "$(id -u):$(id -g)"`):
 
 ```bash
-podman run -it --rm --userns=keep-id:uid=1000,gid=1000 \
+podman run -it --rm --pull=always --userns=keep-id:uid=1000,gid=1000 \
   --name "claude-$$" \
   -v "$PWD:/home/claude/projects/$(basename "$PWD")" \
   -v claude-python-state-$(id -un):/home/claude/.claude \
@@ -55,7 +55,7 @@ block needs `jq` on the host; the canonical copy is in
 ```bash
 IMAGE=ghcr.io/app/claude-code-python:latest
 claude_run() {
-  podman run --rm -i --userns=keep-id:uid=1000,gid=1000 \
+  podman run --rm -i --pull=always --userns=keep-id:uid=1000,gid=1000 \
     -v "$PWD:/home/claude/projects/$(basename "$PWD")" \
     -v claude-python-state-$(id -un):/home/claude/.claude \
     -v claude-python-cache-$(id -un):/home/claude/.cache \

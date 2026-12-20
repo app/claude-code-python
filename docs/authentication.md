@@ -36,7 +36,7 @@ clicking instead of copying, or run `/login` again.
 through the same browser flow. Run it once in the container:
 
 ```bash
-podman run -it --rm --userns=keep-id:uid=1000,gid=1000 \
+podman run -it --rm --pull=always --userns=keep-id:uid=1000,gid=1000 \
   --detach-keys="ctrl-],ctrl-q" \
   ghcr.io/app/claude-code-python:latest claude setup-token
 ```

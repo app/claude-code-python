@@ -10,7 +10,7 @@ From the project directory:
 Podman:
 
 ```bash
-podman run -it --rm --name "claude-$$" --userns=keep-id:uid=1000,gid=1000 \
+podman run -it --rm --pull=always --name "claude-$$" --userns=keep-id:uid=1000,gid=1000 \
   -v "$PWD:/home/claude/projects/$(basename "$PWD")" \
   -v claude-python-state-$(id -un):/home/claude/.claude \
   -v claude-python-cache-$(id -un):/home/claude/.cache \
@@ -21,13 +21,17 @@ podman run -it --rm --name "claude-$$" --userns=keep-id:uid=1000,gid=1000 \
 Docker (the same, with `--user` instead of `--userns`):
 
 ```bash
-docker run -it --rm --name "claude-$$" --user "$(id -u):$(id -g)" \
+docker run -it --rm --pull=always --name "claude-$$" --user "$(id -u):$(id -g)" \
   -v "$PWD:/home/claude/projects/$(basename "$PWD")" \
   -v claude-python-state-$(id -un):/home/claude/.claude \
   -v claude-python-cache-$(id -un):/home/claude/.cache \
   --detach-keys="ctrl-],ctrl-q" \
   ghcr.io/app/claude-code-python:latest
 ```
+
+Both commands carry `--pull=always`: the rolling `latest` tag is refreshed
+from GHCR before every run, so the frequently rebuilt image never goes stale
+(see [Updating](updating.md)).
 
 For CPU-heavy solver runs add `--cpus` and `--memory` (see
 [Optimization](optimization.md#resources)). Both commands name the container `claude-<PID>` — `claude-` plus the PID of
@@ -122,7 +126,7 @@ The entrypoint execs the command you pass, so any `claude` command or a shell
 works — append it to the run command:
 
 ```bash
-podman run -it --rm --name "claude-$$" --userns=keep-id:uid=1000,gid=1000 \
+podman run -it --rm --pull=always --name "claude-$$" --userns=keep-id:uid=1000,gid=1000 \
   -v "$PWD:/home/claude/projects/$(basename "$PWD")" \
   -v claude-python-state-$(id -un):/home/claude/.claude \
   -v claude-python-cache-$(id -un):/home/claude/.cache \

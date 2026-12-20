@@ -23,7 +23,7 @@ From the project directory you want the agent to work in:
 Podman:
 
 ```bash
-podman run -it --rm --name "claude-$$" --userns=keep-id:uid=1000,gid=1000 \
+podman run -it --rm --pull=always --name "claude-$$" --userns=keep-id:uid=1000,gid=1000 \
   -v "$PWD:/home/claude/projects/$(basename "$PWD")" \
   -v claude-python-state-$(id -un):/home/claude/.claude \
   -v claude-python-cache-$(id -un):/home/claude/.cache \
@@ -34,7 +34,7 @@ podman run -it --rm --name "claude-$$" --userns=keep-id:uid=1000,gid=1000 \
 Docker (the same, with `--user` instead of `--userns`):
 
 ```bash
-docker run -it --rm --name "claude-$$" --user "$(id -u):$(id -g)" \
+docker run -it --rm --pull=always --name "claude-$$" --user "$(id -u):$(id -g)" \
   -v "$PWD:/home/claude/projects/$(basename "$PWD")" \
   -v claude-python-state-$(id -un):/home/claude/.claude \
   -v claude-python-cache-$(id -un):/home/claude/.cache \
