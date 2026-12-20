@@ -5,7 +5,8 @@
 # This script is a thin launcher over podman or docker: it resolves the
 # engine, mounts the current project, wires up the env file and the state
 # volume, and starts the container. The image itself (built by the GitHub
-# Actions workflow) is the source of truth for the toolchain.
+# Actions workflow) is the source of truth for the toolchain, and it is
+# refreshed from the registry before every run (--pull=always).
 #
 # With no arguments the container default starts the interactive TUI, so
 # `claude-py` from a project directory opens a session immediately. All
@@ -20,7 +21,8 @@
 #
 # Environment:
 #   CLAUDE_PY_ENGINE    podman or docker (default: first found, podman first)
-#   CLAUDE_PY_IMAGE     image to run (default: ghcr.io/app/claude-code-python:latest)
+#   CLAUDE_PY_IMAGE     image to run (default: ghcr.io/app/claude-code-python:latest;
+#                       always pulled from a registry, so a local-only tag will not run)
 #   CLAUDE_PY_ENV_FILE  env file (default: ./.env, then ~/.config/claude-code-python/env)
 #   CLAUDE_PY_PROJECT   project directory (default: the current directory)
 #   CLAUDE_PY_STATE     state volume name (default: claude-python-state-$(id -un),
@@ -100,15 +102,6 @@ CACHE_VOLUME="${CLAUDE_PY_CACHE:-claude-python-cache-$(id -un)}"
 # (podman) or runs it as the host UID (docker).
 CONTAINER_HOME="/home/claude"
 CONTAINER_PROJECT="${CONTAINER_HOME}/projects/${PROJECT_NAME}"
-
-if [[ "$ENGINE" == "podman" ]] && ! podman image exists "$IMAGE"; then
-  echo "Image $IMAGE not found. Pull it with: podman pull $IMAGE" >&2
-  exit 1
-fi
-if [[ "$ENGINE" == "docker" ]] && ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
-  echo "Image $IMAGE not found. Pull it with: docker pull $IMAGE" >&2
-  exit 1
-fi
 
 # --- Env file --------------------------------------------------------------
 # Resolution order: CLAUDE_PY_ENV_FILE, a .env in the project directory,
@@ -210,7 +203,7 @@ if [[ -n "${CLAUDE_PY_RUN_ARGS:-}" ]]; then
   ENGINE_ARGS+=("${ENGINE_ARGS_EXTRA[@]}")
 fi
 
-exec "$ENGINE" run --interactive --tty --rm \
+exec "$ENGINE" run --interactive --tty --rm --pull=always \
   --name "claude-$$" \
   --init \
   --detach-keys "ctrl-],ctrl-q" \

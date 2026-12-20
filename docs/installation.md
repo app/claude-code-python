@@ -63,8 +63,10 @@ people who prefer a shorter command: it resolves the engine (Podman first,
 override with `CLAUDE_PY_ENGINE`), mounts the current project and the
 `claude-python-state-<user>` volume, finds the env file on its own
 (`CLAUDE_PY_ENV_FILE` → `./.env` → `~/.config/claude-code-python/env`),
-and passes all remaining arguments to `claude` unchanged. Fetch the single
-file from the repository and install it:
+and passes all remaining arguments to `claude` unchanged. Like the commands
+above it refreshes the rolling image before every run (`--pull=always`); a
+`CLAUDE_PY_IMAGE` override must therefore be pullable from a registry. Fetch
+the single file from the repository and install it:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/app/claude-code-python/main/bin/claude-py \
